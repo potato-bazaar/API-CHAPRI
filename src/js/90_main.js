@@ -70,9 +70,9 @@ class Game {
     addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'race') this.pause(); });
     window.__chapri = this; window.__audio = { AUDIO, MUSIC, OST };
-    if (DEBUG.test) { window.__DEBUG = DEBUG; window.__SAVE = () => SAVE; window.__RM = RIDER_MODEL; window.__career = CAREER; }
+    if (DEBUG.test) { window.__DEBUG = DEBUG; window.__FXK = FXK; window.__PHYS = PHYS; window.__SAVE = () => SAVE; window.__RM = RIDER_MODEL; window.__career = CAREER; }
     if (DEBUG.test) window.__setMods = (md, paint) => { SAVE.mods[SAVE.build] = md; if (paint) SAVE.paint[SAVE.build] = paint; this.refreshMenuRig(); };
-    this.hideLoader(); this.showScreen('menu');
+    this.hideLoader(); this.showScreen('menu'); if (this.quality !== 'low') setTimeout(() => { PHYS.load(); FXK.load(this); }, 600);
     this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
     if (SAVE.settings.quality === 'auto' && (!SAVE.settings.detected || SAVE.settings.detectedV !== 2) && !URLP.get('q')) this.bench = { n: 0, sum: 0 };   // v2: builds before the smoothness pass judged many phones too slow
     if (DEBUG.autopilot || DEBUG.test) { if (URLP.get('track')) SAVE.setup.track = URLP.get('track'); if (URLP.get('build') && BUILDS.some(b => b.id === URLP.get('build'))) SAVE.build = URLP.get('build'); if (URLP.get('mode')) SAVE.setup.mode = URLP.get('mode'); if (URLP.get('laps')) SAVE.setup.laps = +URLP.get('laps'); if (URLP.get('time')) SAVE.setup.time = URLP.get('time'); if (URLP.get('weather')) SAVE.setup.weather = URLP.get('weather'); if (DEBUG.autopilot) setTimeout(() => this.startFromSetup(), 300); }
@@ -366,6 +366,7 @@ class Game {
     if (this.world && this.race && !this.entry) { const hl = this.world.headlight; if (hl.intensity > 0) { const P = this.race.player, T = this.race.track; const yaw = T.yawAt(P.s) + P.psi; T.pos(P.s, P.d, hl.position, P.y - T.yAt(P.s) + 1.0); hl.target.position.set(hl.position.x + Math.sin(yaw) * 20, hl.position.y - 1.2, hl.position.z + Math.cos(yaw) * 20); hl.target.updateMatrixWorld(); } }
     AUDIO.update(this.state === 'race' || this.state === 'results' ? this.race : null, dt);
     this.renderRefl(dt);
+    FXK.update(this.state === 'paused' ? 0 : dt * (this.race && this.race.slowmo > 0 ? 0.4 : 1));
     if (this.postOn()) { const M = this.world && this.world.mood, nt = (M ? M.night : 0) > 0.5, glow = nt || this.wet; this.comic.setLook(glow ? 0.8 : 0.32, glow ? 0.74 : 0.88, this.comicOn());
       const neon = this.state === 'race' && this.fx ? this.fx.boostAmt : 0, GR = (M && M.grade) || MOODS.night.grade;
       if (this.wet) { this.comic.setGrade(nt ? 0.07 : 0.045, nt ? 0.86 : 0.92, 1.04, neon, [0.96, 0.96, 1.04], [0.72, 0.7, 0.95]); this.comic.setFinish(-0.01, 1.04, 0.22, 0.7); }

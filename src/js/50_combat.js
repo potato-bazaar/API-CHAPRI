@@ -215,7 +215,7 @@ class Combat {
   }
   collect(r, pk) {
     const R = this.race;
-    if (pk.type === 'sting' || pk.type === 'oil') { r.boost = Math.min(100, r.boost + 40 * r.st.boostFill); if (r.isPlayer || R.distToPlayer(r) > 0.35) r.rig.gesture('drink', 1); this.zap(r, r.isPlayer ? 1 : 0.4);
+    if (pk.type === 'sting' || pk.type === 'oil') { r.boost = Math.min(100, r.boost + 40 * r.st.boostFill); if (r.isPlayer || R.distToPlayer(r) > 0.35) r.rig.gesture('drink', 1); if (r.isPlayer) FXK.play('spark', (v) => R.track.pos(r.s, r.d, v, r.y - R.track.yAt(r.s) + 0.9), 0.45, 0, 1.2, 1.5); this.zap(r, r.isPlayer ? 1 : 0.4);
       if (r.isPlayer) { AUDIO.pickup(); AUDIO.tone('sawtooth', 220, 1760, 0.22, 0.06); AUDIO.noise(0.18, 4200, 1.5, 0.15, 'highpass', 0.05); R.game.comicPop('STING! GLUG GLUG!', r, 0.85, '#3fe8ff'); } }
     else { if (!R.combatOn) return;
       const W = WEAPONS[pk.type];
@@ -331,16 +331,17 @@ Object.assign(Combat.prototype, {
     const R = this.race, T = R.track; if (r.wreck || (!r.isPlayer && R.distToPlayer(r) < 0.12)) return;
     const v = Math.max(7, r.v), yaw = T.yawAt(r.s) + r.psi, rollDir = r.lean >= 0 ? 1 : -1, big = r.crashKind === 'blowout' || r.lastHitBy || v > 16;
     const mk = (y, vs, vd, vy, w, rad) => ({ s: r.s, d: r.d, y: r.y + y, vs, vd, vy, q: new THREE.Quaternion().setFromAxisAngle(UP, yaw), w, rad, rest: false, bounces: 0 });
-    r.wreck = { t: 0,
+    r.wreck = { t: 0, big,
       bike: mk(0.35, v * 0.7 * Math.cos(r.psi), v * Math.sin(r.psi) * 0.8 + (Math.random() - 0.5) * 2.4, big ? 2.6 + v * 0.12 : 1.2, new THREE.Vector3((Math.random() - 0.5) * (big ? 7 : 2), (Math.random() - 0.5) * 3, rollDir * (big ? 7 + v * 0.35 : 4)), 0.32),
       rider: mk(0.9, v * 0.92, (Math.random() - 0.5) * 3, 3.2 + v * 0.1, new THREE.Vector3(5 + v * 0.3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 7), 0.32) };
     r.wreck.bike.restQ = new THREE.Quaternion().setFromAxisAngle(UP, yaw + (Math.random() - 0.5) * 1.5).multiply(_cwq.setFromAxisAngle(_cwv3.set(0, 0, 1), rollDir * Math.PI / 2));
     r.rig.showWeapon(null); r.rig.anim = null; if (r.rig.cig) r.rig.cig.visible = false; if (r.rig.can) r.rig.can.visible = false;
     if (r.rig.rm) { const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner); { const RP = r.rig.rfit.pelvis; inner.position.set(-RP[0], -RP[1], -RP[2]); } this.group.add(g); inner.add(r.rig.rm.root); for (const p of r.rig.rm.cloth.panels) inner.add(p.mesh); r.wreck.rg = g; r.wreck.inner = inner; }
     r.crashDur = r.isPlayer ? 2.7 : 2.9;
+    if (R.phys && !T.gapAt(r.s) && !(T.pit && T.pitAt(r.s))) { try { R.phys.startWreck(r); } catch (e) { console.warn('ragdoll:', e && e.message || e); R.phys.endWreck(r); r.wreck.phys = null; } }
   },
   stepWreck(r, dt) {
-    const W = r.wreck, T = this.race.track; W.t += dt; const near = r.isPlayer || this.race.distToPlayer(r) > 0.3;
+    const W = r.wreck, T = this.race.track; W.t += dt; if (W.phys) return this.scrapeFX(r, dt); const near = r.isPlayer || this.race.distToPlayer(r) > 0.3;
     for (const key of ['bike', 'rider']) { const o = W[key];
       o.vy -= G * dt; o.s += o.vs * dt; o.d += o.vd * dt; o.y += o.vy * dt;
       const lim = T.wAt(o.s) / 2 + 0.6; if (Math.abs(o.d) > lim) { o.d = Math.sign(o.d) * lim; o.vd = -o.vd * 0.35; o.w.multiplyScalar(0.7); }
@@ -355,13 +356,20 @@ Object.assign(Combat.prototype, {
       _eu.set(o.w.x * dt, o.w.y * dt, o.w.z * dt, 'XYZ'); o.q.multiply(_cwq.setFromEuler(_eu));
       if (key === 'bike' && W.t > 1.2 && o.vs < 2.5 && o.y <= gy + 0.05) o.q.slerp(o.restQ, 1 - Math.exp(-5 * dt)); }
   },
+  // sparks and dust while Jolt has the bike and the rider
+  scrapeFX(r, dt) {
+    const W = r.wreck, T = this.race.track, b = W.bike, near = r.isPlayer || this.race.distToPlayer(r) > 0.3; if (!near) return; const low = b.y - T.yAt(b.s) < 0.62, p = this._v;
+    if (low && b.vs > 2.5) { T.pos(b.s, b.d, p, 0.1); for (let i = 0; i < 3; i++) this.sparks.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 4, Math.random() * 2.6, (Math.random() - 0.5) * 4, 0.35, 0.13, 0.04, C_FIRE, 1, 1, 9); if (!W.scr || W.t - W.scr > 0.45) { W.scr = W.t; AUDIO.scrape && AUDIO.scrape(r.isPlayer ? 0.6 : 0.3); AUDIO.thud(r.isPlayer ? 0.6 : 0.3); } }
+    if (W.rider.y - T.yAt(W.rider.s) < 0.5 && b.vs > 1.5 && Math.random() < 0.5) { T.pos(W.rider.s, W.rider.d, p, 0.1); this.smoke.emit(p.x, p.y, p.z, 0, 0.6, 0, 0.8, 0.3, 1.4, C_DUST, 0.35, 1.5, -0.1); }
+  },
   poseWreck(r) {
+    if (r.wreck.phys) return this.race.phys.poseWreck(r);
     const W = r.wreck, T = this.race.track, b = W.bike, rd = W.rider;
     T.pos(b.s, b.d, r.rig.root.position, b.y - T.yAt(b.s) - b.rad + 0.02); r.rig.root.quaternion.copy(b.q);
     if (W.rg) { T.pos(rd.s, rd.d, W.rg.position, rd.y - T.yAt(rd.s)); W.rg.quaternion.copy(rd.q); }
   },
   endWreck(r) {
-    const W = r.wreck; if (!W) return; r.wreck = null;
+    const W = r.wreck; if (!W) return; if (W.phys && this.race.phys) this.race.phys.endWreck(r); r.rig.ragPose = null; r.wreck = null;
     if (W.rg) { r.rig.body.add(r.rig.rm.root); for (const p of r.rig.rm.cloth.panels) r.rig.body.add(p.mesh); this.group.remove(W.rg); }
     r.rig.root.rotation.set(0, r.rig.root.rotation.y, 0); r.rig.root.quaternion.setFromEuler(r.rig.root.rotation);
   },

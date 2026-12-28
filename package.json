@@ -1,6 +1,6 @@
 {
   "name": "chapri-racer",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Chapri Racer: a Three.js bike racing game on CR100 (RX-style) bikes through Mumbai lanes",
   "main": "dist/chapri-racer.html",
   "scripts": {
@@ -17,6 +17,8 @@
     "@gltf-transform/core": "^4.1.1",
     "@gltf-transform/extensions": "^4.1.1",
     "@gltf-transform/functions": "^4.1.1",
+    "fastnoise-lite": "^1.1.1",
+    "jolt-physics": "^1.1.2",
     "meshoptimizer": "^0.22.0",
     "three": "^0.160.0"
   },

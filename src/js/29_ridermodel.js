@@ -8,7 +8,7 @@ const HAIR_DYES = ['#c8641e', '#1a120d', '#e0b030', '#b0263a', '#2a2a2a', '#d9d4
 
 async function loadRiderModel() {
   try {
-    const gltf = await new ADDONS.GLTFLoader().parseAsync(await decodeEmbedded('riderglb'), '');
+    const gltf = await new ADDONS.GLTFLoader().setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder).parseAsync(await decodeEmbedded('riderglb'), '');
     const sc = gltf.scene; const meshes = {}; sc.traverse(o => { if (o.isSkinnedMesh) meshes[o.name] = o; });
     for (const n of ['body', 'body_lod', 'Eyes', 'Eyebrows', 'hair_quiff', 'hair_long', 'hair_buzz', 'hair_pomp', 'beard', 'shirt', 'shirt_lod']) if (!meshes[n]) throw new Error('missing ' + n);
     const bm = meshes.body.material; RIDER_MODEL.base = bm.map; RIDER_MODEL.mask = bm.aoMap; RIDER_MODEL.hairTex = meshes.hair_quiff.material.map;
@@ -335,6 +335,7 @@ class RiderModel {
       }
       // fists / grips
       const curl = crashed ? 0.3 : 1.15; for (const f of this.fingers) f.bone.quaternion.copy(f.q0).multiply(q.setFromAxisAngle(f.axis, f.amt * curl));
+      if (rig.ragPose) rig.ragPose();   // thrown off: the physics has the limbs (52_physics.js)
       for (const s of SIDES) { const h = wpos(B['hand_' + s], this.hands[s]), e = wpos(B['lowerarm_' + s], this.elbows[s]);
         h.multiplyScalar(sc).add(_rv[9].set(px, py, pz)); e.multiplyScalar(sc).add(_rv[9]); }
       upd(this.headH); for (const k in this.marks) wpos(this.marks[k], this.face[k]).multiplyScalar(sc).add(_rv[9]);   // face points, bike-body space

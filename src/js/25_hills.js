@@ -5,6 +5,7 @@
 // every kind of country: ground colours (flat, second, steep), how the land sits round the trail (mount = ridges and valleys,
 // canyon = terraced walls on both sides, ridge = the land falls away on both sides), its air (tint, how much, how far you see),
 // what grows there and the colours of its scrub and rock
+const GRASS_ON = { pine: 1, lake: 1, climb: 0.7, desert: 0.12 };
 const HC = (c) => new THREE.Color(c);
 const HILL_Z = {
   pine: { pal: ['#4f7a36', '#3f652d', '#6b6458'], shape: 'mount', air: ['#cfe2e4', 0.55, 0.62], scat: 'pine', tuft: '#6f9a3e', bush: '#5f8f3a', rock: '#8a8276' },
@@ -39,12 +40,13 @@ Object.assign(World.prototype, {
     const S = this.hS, n = S.length, H = this.hh, zw = H.zw; let sw = 0, sy = 0, dm = 1e18; zw[0] = zw[1] = zw[2] = zw[3] = 0;
     for (let i = 0; i < n; i += 4) { const dx = x - S[i], dz = z - S[i + 1], d2 = dx * dx + dz * dz, q = d2 + 20, w = 1 / (q * q); sw += w; sy += w * S[i + 2]; zw[S[i + 3]] += w; if (d2 < dm) dm = d2; }
     const d = Math.sqrt(dm), base = sy / sw; for (let k = 0; k < 4; k++) zw[k] /= sw;
-    const ramp = hStep(15, 170, d) * (1 + d / 650), m = hFbm(x / 270, z / 270, 4);
+    const ramp = hStep(15, 170, d) * (1 + d / 650), m = NZ.hills(x, z);
     const cy = (0.2 + m * 0.95) * 150, ter = 20, q = cy / ter, fq = Math.floor(q), Zt = this.hZt;
     const shp = { mount: (m - 0.4) * 210, canyon: (fq + hStep(0.72, 1, q - fq)) * ter * (this.def.p2p.canyonK || 1), ridge: -(0.1 + m * 1.05) * 185 };   // ridges and valleys / terraced walls / falling away
     let off = 0; for (let k = 0; k < Zt.length; k++) off += zw[k] * shp[Zt[k].shape];
     let y = base + off * ramp;
-    const pk = this.def.p2p.peaks; if (pk) { const f = hFbm(x / 430 + 9, z / 430 - 4, 3); y += hStep(330, 760, d) * Math.pow(f, 1.6) * pk * 2.2; }   // far off, the big peaks stand up again
+    const pk = this.def.p2p.peaks; if (pk) { const f = NZ.ridges(x, z); y += hStep(330, 760, d) * Math.pow(f, 1.7) * pk * 1.9; }   // far off, the big peaks stand up again
+    { const r = hStep(26, 120, d); if (r > 0) y += r * (NZ.rough(x, z) * 5 + (NZ.ridges(x * 1.7 + 300, z * 1.7) - 0.45) * 46 * (zw[0] >= 0 ? 1 : 0)); }   // gullies and spurs once clear of the road
     const L = this.hLake; H.wet = false;
     if (L) { const r = Math.hypot(x - L.x, z - L.z); if (r < L.r + 60) { const bed = r < L.r ? L.y - 0.4 - 7 * (1 - (r / L.r) * (r / L.r)) : L.y - 0.4 + (r - L.r) * 0.07; y = lerp(bed, y, hStep(L.r, L.r + 60, r)); H.wet = r < L.r + 30; } }
     H.y = y; H.d = d; { let b = 0; for (let k = 1; k < 4; k++) if (zw[k] > zw[b]) b = k; H.zone = Math.min(b, Zt.length - 1); }
@@ -85,7 +87,8 @@ Object.assign(World.prototype, {
       if (cur && prev) for (let sd = 0; sd < 2; sd++) for (let k = 0; k < OFF.length - 1; k++) { const a = prev[sd][k], b = cur[sd][k], c = cur[sd][k + 1], d = prev[sd][k + 1];
         if (k === 0) { hb.quad(a, b, c, d, T.offroad ? this.hillType(s1).pal[1] : T.dirtAt(s1) ? sandC : grav, [[0, 0], [0, 1], [1, 1], [1, 0]], UP); continue; }
         const mx = (a.x + c.x) / 2, mz = (a.z + c.z) / 2, my = (a.y + c.y) / 2; this.hillH(mx, mz); const run = Math.hypot(c.x - b.x, c.z - b.z) || 1, st = hStep(0.45, 1.1, Math.abs(c.y - b.y) / run);
-        hb.quad(a, b, c, d, this.hillCol(col, mx, mz, my, st), [[a.x / 16, a.z / 16], [b.x / 16, b.z / 16], [c.x / 16, c.z / 16], [d.x / 16, d.z / 16]], UP); q4++; }
+        hb.quad(a, b, c, d, this.hillCol(col, mx, mz, my, st), [[a.x / 16, a.z / 16], [b.x / 16, b.z / 16], [c.x / 16, c.z / 16], [d.x / 16, d.z / 16]], UP); q4++;
+        if (!low && k < 5) { const Zt = this.hillType(s1), dn = GRASS_ON[Zt.scat] || 0; if (dn && st < 0.75 && !(this.hLake && my < this.hLake.y + 0.6)) this.grassPatch(a, b, c, d, s1, dn * (k === 1 ? 0.8 : k === 4 ? 0.7 : 1), Zt.tuft); } }
       if (cur) { prev = cur; prevS = s1; }
     }
     // start and finish lines (chequers) and their gates
@@ -105,7 +108,7 @@ Object.assign(World.prototype, {
     const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); let t = 0;
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if ((i + j) % 2) { idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = d; } else { idx[t++] = a; idx[t++] = c; idx[t++] = d; idx[t++] = a; idx[t++] = d; idx[t++] = b; } }
     const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); tg.setAttribute('color', new THREE.BufferAttribute(cl, 3)); tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); tg.setIndex(new THREE.BufferAttribute(idx, 1)); tg.computeVertexNormals();
-    const hm = this.hillMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: hillDetailTexture(), flatShading: true });
+    const hm = this.hillMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: hillDetailTexture(), flatShading: true }); if (!low) LAND.ground(hm, this.opts.quality !== 'high');
     const land = new THREE.Mesh(tg, hm); land.receiveShadow = true; land.matrixAutoUpdate = false; land.updateMatrix(); this.group.add(land);
     const rib = hb.mesh(hm, { receive: true }); if (rib) this.group.add(rib); this.disposables.push(tg, hm, rib && rib.geometry);
     // ── the lake ──
@@ -121,7 +124,7 @@ void main(){ float w = sin(vW.x*0.21 + time*0.9)*0.5 + sin(vW.z*0.27 - time*1.2 
       this.disposables.push(this.lakeMat);
       if (this.hLake) { const L = this.hLake, g = new THREE.CircleGeometry(L.r + 62, 56).rotateX(-Math.PI / 2).translate(L.x, L.y, L.z); const m = new THREE.Mesh(g, this.lakeMat); this.group.add(m); this.disposables.push(g); this.lakeMesh = m; }
       if (this.hRiver) { const m = this.hRiver.mesh(this.lakeMat, {}); if (m) { this.group.add(m); this.disposables.push(m.geometry); } this.hRiver = null; } }
-    this.hillScatter(B); this.hillRoadside(B); if (T.pit) this.hillAirfield(B);
+    this.hillScatter(B); this.buildGrass(); this.hillRoadside(B); if (T.pit) this.hillAirfield(B);
   },
   // ── Cliff Run: the runway's lantern posts, rope rails, painted arrows and flags; the wooden launch ramp on its trestle;
   // the landing strip with its target bands ──
@@ -176,6 +179,7 @@ void main(){ float w = sin(vW.x*0.21 + time*0.9)*0.5 + sin(vW.z*0.27 - time*1.2 
       rock: hillGeo([[ico, 0, 0.5, 0, 1, 0.72, 0.86, '#ffffff']]),
       tuft: hillGeo([[cone(0.34, 0.7), 0, 0.3, 0, 1, 1, 0.5, '#ffffff'], [cone(0.26, 0.55), 0.3, 0.24, 0.1, 0.6, 1, 1, '#dddddd'], [cone(0.24, 0.5), -0.25, 0.22, -0.12, 1, 1, 0.6, '#eeeeee']]),
       cactus: hillGeo([[cyl, 0, 1.5, 0, 0.5, 3.0, 0.5, '#4d8a48'], [cyl, 0.62, 1.7, 0, 0.3, 1.2, 0.3, '#458043'], [cyl, 0.42, 1.2, 0, 0.6, 0.26, 0.26, '#458043'], [cyl, -0.58, 2.2, 0, 0.28, 1.0, 0.28, '#519150'], [cyl, -0.4, 1.8, 0, 0.56, 0.24, 0.24, '#519150']]) };
+    if (!low) { G.far = G.pine; G.pine = LAND.pine(cyl); LAND.lump(G.rock, 0.5, 0.9); LAND.lump(G.leaf, 0.12, 0.8); }
     const L = { pine: [], leaf: [], bush: [], rock: [], cactus: [], tuft: [] }, put = (kind, x, y, z, sc, c) => L[kind].push(x, y, z, sc, RNG() * 6.28, c);
     const place = (x, z, near) => { const y = this.hillH(x, z), H = this.hh, d = H.d; if (d < T.wAt(0) / 2 + 4.8 || H.wet || (this.hLake && y < this.hLake.y + 0.5)) return;
       if (!near && RNG() > (d < 130 ? 1 : Math.max(0.14, 1 - (d - 130) / 380))) return; const Z = this.hZt[H.zone], zn = Z.scat, r = RNG(), big = 0.75 + RNG() * 0.7;
@@ -188,11 +192,15 @@ void main(){ float w = sin(vW.x*0.21 + time*0.9)*0.5 + sin(vW.z*0.27 - time*1.2 
     const [x0, x1, z0, z1] = this.hBox, m = 300, n = low ? 4200 : 9500; for (let i = 0; i < n; i++) place(x0 - m + RNG() * (x1 - x0 + 2 * m), z0 - m + RNG() * (z1 - z0 + 2 * m), false);
     const p = new THREE.Vector3(); for (let s = 30; s < T.finS + 130; s += low ? 11 : 6) for (const sd of [-1, 1]) { if (RNG() < 0.2) continue; T.pos(s + RNG() * 6, sd * (T.wAt(s) / 2 + 5.5 + RNG() * RNG() * 16), p, 0); place(p.x, p.z, true); }
     // grass and scrub right at the roadside: what gives the speed
-    for (let s = 10; s < T.finS + 130; s += low ? 4.5 : 2.2) for (const sd of [-1, 1]) { T.pos(s + RNG() * 2, sd * (T.wAt(s) / 2 + 2.2 + RNG() * RNG() * 9), p, 0); const y = this.hillH(p.x, p.z); if (this.hh.wet && y < this.hLake.y + 0.4) continue; put('tuft', p.x, y + 0.2, p.z, 0.7 + RNG() * 0.9, this.hZt[this.hh.zone].tuft); }
+    for (let s = 10; s < T.finS + 130; s += low ? 4.5 : 5) for (const sd of [-1, 1]) { T.pos(s + RNG() * 2, sd * (T.wAt(s) / 2 + 2.2 + RNG() * RNG() * 9), p, 0); const y = this.hillH(p.x, p.z); if (this.hh.wet && y < this.hLake.y + 0.4) continue; put('tuft', p.x, y + 0.2, p.z, 0.7 + RNG() * 0.9, this.hZt[this.hh.zone].tuft); }
     const mat = this.hillPropMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); this.disposables.push(mat); const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), c = new THREE.Color();
-    for (const k in L) { const a = L[k], cnt = a.length / 6; if (!cnt) continue; const im = new THREE.InstancedMesh(G[k], mat, cnt);
-      for (let i = 0; i < cnt; i++) { const sc = a[i * 6 + 3]; Q.setFromAxisAngle(UP, a[i * 6 + 4]); M4.compose(V.set(a[i * 6], a[i * 6 + 1] - 0.15, a[i * 6 + 2]), Q, S3.set(sc, sc * (0.9 + (i % 5) * 0.06), sc)); im.setMatrixAt(i, M4); im.setColorAt(i, c.set(a[i * 6 + 5] || '#ffffff')); }
-      im.castShadow = !low && (k === 'pine' || k === 'leaf'); im.receiveShadow = false; im.frustumCulled = false; this.group.add(im); this.disposables.push(G[k]); }
+    // planted in 300 m blocks, so whatever is behind you (or outside the sun's shadow box) costs nothing; far blocks use the plain pine
+    this.trees = []; const CELL = 300;
+    for (const k in L) { const a = L[k], cells = new Map(); for (let i = 0; i < a.length; i += 6) { const key = Math.floor(a[i] / CELL) * 4096 + Math.floor(a[i + 2] / CELL); let l = cells.get(key); if (!l) cells.set(key, l = []); l.push(i); }
+      for (const l of cells.values()) { const mk = (geo) => { const im = new THREE.InstancedMesh(geo, mat, l.length); im.receiveShadow = false; im.matrixAutoUpdate = false; this.group.add(im); this.disposables.push(im); return im; }, im = mk(G[k]);
+        l.forEach((o, j) => { const sc = a[o + 3]; Q.setFromAxisAngle(UP, a[o + 4]); M4.compose(V.set(a[o], a[o + 1] - 0.15, a[o + 2]), Q, S3.set(sc, sc * (0.9 + (o / 6 % 5) * 0.06), sc)); im.setMatrixAt(j, M4); im.setColorAt(j, c.set(a[o + 5] || '#ffffff')); });
+        im.computeBoundingSphere(); im.castShadow = !low && (k === 'pine' || k === 'leaf'); let far = null; if (k === 'pine' && G.far) { far = mk(G.far); far.instanceMatrix = im.instanceMatrix; far.instanceColor = im.instanceColor; far.boundingSphere = im.boundingSphere; far.visible = false; }
+        this.trees.push({ im, far, max: k === 'tuft' ? 160 : k === 'bush' ? 520 : 1e9 }); } this.disposables.push(G[k]); } if (G.far) this.disposables.push(G.far);
     this.hillCount = Object.fromEntries(Object.entries(L).map(([k, a]) => [k, a.length / 6]));
   },
   // ── along the road: painted parapet stones on the valley side, chevron boards on the bends, km stones, fallen rocks and

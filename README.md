@@ -4,6 +4,19 @@ A browser bike-racing game built with Three.js. You ride CR100 two-strokes (RX-s
 
 ![Graphics: before and after](docs/graphics-before-after.jpg)
 
+## New engine parts (v43): Jolt, Effekseer, FastNoiseLite, meshoptimizer
+
+Ten open-source repos were looked at (Godot, Jolt Physics, Effekseer, Terrain3D, Voxel Tools, Material Maker, Recast, ozz-animation, meshoptimizer, FastNoiseLite). Four fit a browser game and are in:
+
+- **Jolt Physics** (`52_physics.js`, `jolt-physics@1.1.2`, loaded from jsDelivr after the menu is up). Crashed riders are 11-part ragdolls fitted to the pose they were in, bikes tumble on a mesh of the real road and hillside, parts fly off, and stacks of crates, drums, pots and cones along the kerb can be smashed (small score and boost, almost no speed lost). The bikes' own handling is unchanged. If Jolt can't load, or on Low, crashes use the older tumble and there are no stacks. Cliff Run always uses the older tumble.
+- **Effekseer** (`53_fx.js`, packed in the page). Hit burst, nitro ring, pick-up sparkle, winner's light, water splash: Effekseer's own MIT sample effects, resized and tinted. New effects need the Effekseer editor (Windows or Mac); put the `.efkefc` and its textures in `assets/fx_src` and run `node tools/vendor.mjs`.
+- **FastNoiseLite** (`02_noise.js`). Mountain shapes, the ground shader (dry patches, soil, cliffs, strata, snow crust), where grass grows and how it sways (`26_land.js`), stains and flaking paint on walls (`27_city.js`).
+- **meshoptimizer**. `rx100.glb` and `rider.glb` are now meshopt-compressed (`gltf-transform meshopt --level high`; originals in `assets/uncompressed`), which saves about as much as the new code adds.
+
+Left out: Godot, Terrain3D and Voxel Tools only run inside Godot; Material Maker is a desktop texture editor; ozz-animation is C++ with no web package (three.js already does skinning); Recast finds paths through open areas, and riders here follow the track line.
+
+City buildings (`27_city.js`) also got lit rooms, balconies, window cages, washing, AC units, drain pipes, roof tanks and stair rooms. Test options: `?phys=0`, `?fx=0`. Tests: `t60` crash strip, `t61` effects, `t62` full races, `t63` frame cost against another build (`PAGE=old.html`).
+
 ## Cyber X, the limited-edition bike (v42)
 
 A second bike model, open to everyone for free: **Cyber X** in the Garage, marked ★ LIMITED. Pick it and press RIDE THIS BUILD; switch back to any RX build the same way.

@@ -44,43 +44,7 @@ function buildTextures() {
     x.strokeStyle = 'rgba(70,60,52,0.55)'; x.lineWidth = 2; for (let i = 0; i <= 128; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 128); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(128, i); x.stroke(); }
     TEX.pave = toTex(c, { repeat: true });
   }
-  // City facade: 4 bays × 4 floors per tile (12 m × 12 m). White wall is tinted by vertex colour.
-  {
-    const [c, x] = mkCanvas(512, 512); const [ce, xe] = mkCanvas(512, 512); xe.fillStyle = '#000'; xe.fillRect(0, 0, 512, 512);
-    x.fillStyle = '#ffffff'; x.fillRect(0, 0, 512, 512);
-    noise(x, 512, 512, 4000, 0.18, ['#d8d0c4', '#ffffff', '#c8bcb0']);
-    for (let fy = 0; fy < 4; fy++) for (let bx = 0; bx < 4; bx++) {
-      const X = bx * 128, Y = fy * 128;
-      const lit = Math.random() < 0.28;
-      x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(X + 18, Y + 26, 94, 80);
-      x.fillStyle = lit ? '#ffcf7a' : (Math.random() < 0.5 ? '#3a4656' : '#4b5466'); x.fillRect(X + 24, Y + 30, 82, 70);
-      if (lit) { xe.fillStyle = Math.random() < 0.8 ? '#ffc070' : '#9fe0ff'; xe.fillRect(X + 26, Y + 32, 78, 66); }
-      if (!lit && Math.random() < 0.5) { x.fillStyle = 'rgba(120,140,160,0.35)'; x.fillRect(X + 24, Y + 30, 40, 70); }
-      x.strokeStyle = '#e9e2d6'; x.lineWidth = 5; x.strokeRect(X + 24, Y + 30, 82, 70); x.beginPath(); x.moveTo(X + 65, Y + 30); x.lineTo(X + 65, Y + 100); x.stroke();
-      x.fillStyle = 'rgba(40,30,30,0.35)'; x.fillRect(X + 18, Y + 102, 94, 8);
-      if (Math.random() < 0.35) { x.fillStyle = '#d9dcdf'; x.fillRect(X + 70, Y + 84, 34, 22); x.fillStyle = '#9aa0a6'; for (let k = 0; k < 4; k++) x.fillRect(X + 73, Y + 87 + k * 5, 28, 2); }
-      if (Math.random() < 0.25) { x.strokeStyle = '#555'; x.lineWidth = 2; for (let k = 0; k < 6; k++) { x.beginPath(); x.moveTo(X + 22 + k * 16, Y + 102); x.lineTo(X + 22 + k * 16, Y + 120); x.stroke(); } x.beginPath(); x.moveTo(X + 18, Y + 104); x.lineTo(X + 112, Y + 104); x.stroke(); }
-    }
-    const gr = x.createLinearGradient(0, 380, 0, 512); gr.addColorStop(0, 'rgba(60,40,30,0)'); gr.addColorStop(1, 'rgba(60,40,30,0.28)'); x.fillStyle = gr; x.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 18; i++) { x.fillStyle = 'rgba(70,55,45,0.12)'; x.fillRect(Math.random() * 512, Math.random() * 512, 3 + Math.random() * 5, 40 + Math.random() * 90); }
-    x.fillStyle = '#ffffff'; x.fillRect(0, 0, 6, 6); // plain-wall pixel for roofs
-    TEX.facade = toTex(c, { repeat: true, aniso: 8 });
-    TEX.facadeEmit = toTex(ce, { repeat: true });
-  }
-  // Basti facade: rough plaster, small windows, doors (tile 6 m × 6 m)
-  {
-    const [c, x] = mkCanvas(256, 256);
-    x.fillStyle = '#ffffff'; x.fillRect(0, 0, 256, 256);
-    noise(x, 256, 256, 3500, 0.3, ['#cfc4b4', '#ffffff', '#b8ab98', '#e8dccb']);
-    for (let i = 0; i < 10; i++) { x.fillStyle = 'rgba(90,70,50,0.18)'; x.beginPath(); x.ellipse(Math.random() * 256, Math.random() * 256, 10 + Math.random() * 30, 6 + Math.random() * 18, 0, 0, 7); x.fill(); }
-    x.fillStyle = '#3b3530'; x.fillRect(30, 40, 46, 40); x.fillStyle = '#2b5d7a'; x.fillRect(150, 30, 60, 46);
-    x.strokeStyle = '#6b5a48'; x.lineWidth = 4; x.strokeRect(30, 40, 46, 40); x.strokeRect(150, 30, 60, 46);
-    x.fillStyle = '#5a3b26'; x.fillRect(96, 150, 50, 106); x.fillStyle = '#3e8e8a'; x.fillRect(190, 168, 44, 88);
-    x.strokeStyle = 'rgba(40,30,20,0.5)'; x.lineWidth = 1; for (let k = 0; k < 6; k++) { x.beginPath(); x.moveTo(190 + k * 8, 168); x.lineTo(190 + k * 8, 256); x.stroke(); }
-    x.fillStyle = 'rgba(30,60,140,0.85)'; x.fillRect(10, 128, 70, 30); // tarp patch
-    x.fillStyle = '#ffffff'; x.fillRect(0, 0, 6, 6);
-    TEX.basti = toTex(c, { repeat: true });
-  }
+  facadeTextures(IS_TOUCH && Math.min(innerWidth, innerHeight) < 500); bastiTexture();   // city and basti walls (27_city.js)
   {
     const [c, x] = mkCanvas(128, 128);
     for (let i = 0; i < 128; i += 8) { const g = x.createLinearGradient(i, 0, i + 8, 0); g.addColorStop(0, '#7a3a1e'); g.addColorStop(0.5, '#c06a3a'); g.addColorStop(1, '#6a3018'); x.fillStyle = g; x.fillRect(i, 0, 8, 128); }

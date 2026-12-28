@@ -111,6 +111,8 @@ class Race {
       this.interactions(h);
     }
     for (const r of this.riders) if (!r.isPlayer && !r.eliminated) this.combat.aiFight(r, dt);
+    if (!this.phys && PHYS.ready && !this.physOff && this.game.quality !== 'low') { try { this.phys = new PhysOps(this); } catch (e) { this.physOff = true; console.warn('Physics off:', e && e.message || e); } }
+    if (this.phys) this.phys.update(dt); this.fxHooks(dt);
     this.combat.update(dt, this.raceT);
     if (this.stage) this.stage.update(dt);
     if (this.ug) this.ug.update(dt);
@@ -234,6 +236,7 @@ class Race {
     AUDIO.finish(pos === 1);
     // a win (or a clean escape from the police) gets the hero entry; anything else goes straight to the results
     const won = this.police ? !this.police.busted : MODES[this.mode].rivals && pos === 1;
+    if (won) FXK.play('win', (v) => this.track.pos(this.player.s, this.player.d, v, 0.05), 0.4, 0, 4);
     if (won && this.player.rig.rm && (!DEBUG.autopilot || URLP.get('entry')) && SAVE.settings.entry !== false) this.game.startEntry(this, this.police ? 'BACH GAYA!' : 'FIRST!');
     else setTimeout(() => this.game.showResults(this), 3600);
   }
@@ -250,7 +253,7 @@ class Race {
       }
       if (r.isPlayer) r.downedBy = a;
     }
-    this.combat.dropWeapons(r); this.combat.startWreck(r);
+    this.combat.dropWeapons(r); this.combat.startWreck(r); if (r.isPlayer || this.distToPlayer(r) > 0.35) FXK.play('hit', this.track.pos(r.s, r.d, new THREE.Vector3(), r.y - this.track.yAt(r.s) + 0.8), 0.24, 0, 1.2, 1.7);
     if (this.state === 'racing' && r.wreck && (r.isPlayer || (r.lastHitBy && r.lastHitBy.isPlayer && this.raceT - r.lastHitT < 2.5))) this.game.takedownCam && this.game.takedownCam(r);
     if (r.isPlayer) { this.clean = false; if (this.swag.n > 1) this.hud.callout('SWAG TOOTA!', '', 'bad'); this.swag.n = 0; this.swag.t = 0; this.hud.swag(0, 1, 0); this.hud.callout(reason === 'loop' ? 'LOOPED IT!' : reason === 'bars' ? 'OVER THE BARS!' : reason === 'traffic' ? 'GAADI SE THOKA! GIR GAYA!' : 'GIR GAYA!', null, 'bad'); AUDIO.crash(1); this.rumble(1, 0.4); this.game.shake(0.8); }
     else AUDIO.crash(this.distToPlayer(r));
@@ -292,6 +295,7 @@ class Race {
   onWheelie(r, dist) { if (r.isPlayer) { const pts = this.award('stunts', Math.min(150, dist)); this.score.wheelies = (this.score.wheelies || 0) + 1; this.hud.callout(`WHEELIE ${Math.round(dist)} m`, `+${pts}`, 'stunt'); if (dist > 10) dailyProgress('wheelies', 1); } }
   onStoppie(r, t) { if (r.isPlayer && this.raceT - (this._stoppieT || -9) > 5) { this._stoppieT = this.raceT; const pts = this.award('stunts', clamp(20 + 60 * (t - 0.5) / 0.9, 20, 80)); this.score.stoppies = (this.score.stoppies || 0) + 1; this.hud.callout('STOPPIE', `+${pts}`, 'stunt'); } }
   onHit(t, a, kind) {
+    if (a.isPlayer || t.isPlayer) FXK.play('hit', this.track.pos(t.s, t.d, new THREE.Vector3(), t.y - this.track.yAt(t.s) + 1.05), 0.12, 0, 1.0, 1.9);
     if (a.isPlayer) { const pts = this.award('hits', PTS.hit); this.score.hitCount = (this.score.hitCount || 0) + 1; this.hud.popAt(t, 'HIT!', `+${pts}`); this.hud.toast(`Rival Hit! +${pts} pts`, 'fist'); }
     if (t.isPlayer) { this.hud.flashHit(Math.sign(a.d - t.d)); this.rumble(0.7, 0.2); this.game.shake(0.4); }
   }
@@ -341,7 +345,13 @@ class Race {
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (r.rig.gesture(pick, Math.random() < 0.5 ? 1 : -1)) r.swagT = (r.isPlayer ? 7 : 14) + Math.random() * (r.isPlayer ? 7 : 12); else r.swagT = 1;
   }
-  dispose() { this.riders.forEach(r => r.rig.dispose()); if (this.ghost) this.ghost.rig.dispose(); this.combat.dispose(); if (this.ug) this.ug.dispose(); if (this.taunts) this.taunts.dispose(); if (this.street) this.street.dispose(); if (this.chase) this.chase.dispose(); if (this.wild) this.wild.dispose(); if (this.flight) this.flight.dispose(); }
+  // big-moment effects that hang off the player's state
+  fxHooks(dt) {
+    if (!FXK.ready) return; const P = this.player, T = this.track, nose = (v) => { const y = T.yawAt(P.s) + P.psi; T.pos(P.s, P.d, v, P.y - T.yAt(P.s) + 0.75); v.x += Math.sin(y) * 1.3; v.z += Math.cos(y) * 1.3; return v; };   // a shock ring he rides through
+    if (P.boosting && !this._fxB && P.v > 6) FXK.play('nitro', nose, 0.11, T.yawAt(P.s) + P.psi, 0.4, 2, [70, 170, 255, 70]); this._fxB = P.boosting;
+    const wet = T.inWater(P.s, P.d) && !P.air; if (wet && !this._fxW && P.v > 6) FXK.play('water', T.pos(P.s + P.v * 0.12, P.d, new THREE.Vector3(), 0), 0.17, 0, 0.45, 1.5); this._fxW = wet;
+  }
+  dispose() { if (this.phys) { this.phys.dispose(); this.phys = null; } FXK.clear(); this.riders.forEach(r => r.rig.dispose()); if (this.ghost) this.ghost.rig.dispose(); this.combat.dispose(); if (this.ug) this.ug.dispose(); if (this.taunts) this.taunts.dispose(); if (this.street) this.street.dispose(); if (this.chase) this.chase.dispose(); if (this.wild) this.wild.dispose(); if (this.flight) this.flight.dispose(); }
 }
 function buildStatsStock() { const b = BUILDS[0]; return { build: b, top: 100, acc: 1, lean: 45, grip: 1, brake: 1, wobbleRes: 1, zeroTo100: 7.8, boostFill: 1, wheelieEase: 0, lvls: {} }; }
 function makeGhost(rig) { const m = new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.32, depthWrite: false }); rig.root.traverse(o => { if (o.isMesh) { o.material = m; o.castShadow = false; } }); rig.blob.visible = false; }

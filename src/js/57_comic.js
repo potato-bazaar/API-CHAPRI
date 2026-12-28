@@ -35,7 +35,7 @@ class ComicFX {
             float dl = lin(texture2D(tDepth, vUv - vec2(px.x, 0.0)).x), dr = lin(texture2D(tDepth, vUv + vec2(px.x, 0.0)).x);
             float dd = lin(texture2D(tDepth, vUv - vec2(0.0, px.y)).x), du = lin(texture2D(tDepth, vUv + vec2(0.0, px.y)).x);
             float lap = abs(dl + dr - 2.0 * d0) + abs(dd + du - 2.0 * d0);
-            float ink = smoothstep(0.01, 0.035, lap / max(d0, 0.1)) * (1.0 - smoothstep(70.0, 260.0, d0));
+            float ink = smoothstep(0.01, 0.035, lap / max(d0, 0.1)) * (1.0 - smoothstep(38.0, 190.0, d0));
             float lum = dot(o, vec3(0.299, 0.587, 0.114));
             // halftone only in real shadow: a 45° dot screen whose dots grow with darkness
             vec2 q = gl_FragCoord.xy / uDot; q = vec2(q.x + q.y, q.y - q.x) * 0.7071; vec2 cell = fract(q) - 0.5;

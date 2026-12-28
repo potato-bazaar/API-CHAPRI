@@ -11,7 +11,7 @@ const fontCss = () => {
   return css;
 };
 export async function openGame({ query = '', width = 1280, height = 720, mobile = false, dpr = 1 } = {}) {
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: mobile, isMobile: mobile });
   const page = await ctx.newPage();
   const logs = [];
@@ -19,9 +19,10 @@ export async function openGame({ query = '', width = 1280, height = 720, mobile 
   page.on('pageerror', e => logs.push('[pageerror] ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
   await page.route('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js', r => r.fulfill({ body: fs.readFileSync(root + 'node_modules/three/build/three.module.min.js'), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
   await page.route('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/**', r => { const f = root + 'node_modules/three/examples/jsm/' + new URL(r.request().url()).pathname.split('/examples/jsm/')[1]; r.fulfill({ body: fs.readFileSync(f), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }); });
+  await page.route('https://cdn.jsdelivr.net/npm/jolt-physics@1.1.2/dist/**', r => r.fulfill({ body: fs.readFileSync(root + 'node_modules/jolt-physics/dist/' + new URL(r.request().url()).pathname.split('/dist/')[1]), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
   await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: fontCss(), contentType: 'text/css' }));
   await page.route('https://fonts.gstatic.com/local/**', r => { const u = new URL(r.request().url()); const [, , fam, file] = u.pathname.split('/'); r.fulfill({ body: fs.readFileSync(fontDir + fam + '/files/' + file), contentType: 'font/woff2', headers: { 'access-control-allow-origin': '*' } }); });
-  await page.route('http://chapri.test/**', r => r.fulfill({ body: fs.readFileSync(root + 'dist/test.html'), contentType: 'text/html' }));
+  await page.route('http://chapri.test/**', r => r.fulfill({ body: fs.readFileSync(process.env.PAGE || root + 'dist/test.html'), contentType: 'text/html' }));
   await page.goto('http://chapri.test/index.html' + query);
   return { browser, page, logs };
 }

@@ -1,0 +1,21 @@
+// ───────────────────────── EFFECTS (Effekseer for WebGL, MIT) ─────────────────────────
+// Authored effects for the big moments: hit bursts, the nitro shock ring, pick-up sparkle, the winner's light, water splashes.
+// Runtime, wasm and effect files sit in one pack in the page (tools/vendor.mjs). It draws from the last object of the scene,
+// so the effects land in the same buffer as everything else and get the ink-and-glow pass.
+const FXK = { ready: false, loading: null, live: [], fx: {}, files: { hit: 'ToonHit', nitro: 'Blow1', spark: 'Cure1', win: 'Light', water: 'ToonWater' },
+  load(game) { if (this.loading || !game.renderer.capabilities.isWebGL2 || URLP.get('fx') === '0') return this.loading; return this.loading = this.init(game).catch(e => console.warn('Effects unavailable:', e && e.message || e)); },
+  async init(game) {
+    const buf = await decodeEmbedded('fxpack'), n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), get = (f) => { const h = head[f]; if (!h) throw new Error('fx: ' + f); return buf.slice(4 + n + h[0], 4 + n + h[0] + h[1]); };
+    const s = document.createElement('script'); s.textContent = new TextDecoder().decode(get('effekseer.js')) + '\nwindow.effekseer = effekseer;'; document.head.appendChild(s); const E = window.effekseer; if (!E) throw new Error('runtime did not start');
+    await new Promise((ok, no) => E.initRuntime(get('effekseer.wasm'), ok, () => no(new Error('wasm')))); const c = this.ctx = E.createContext(), r = game.renderer; c.init(r.getContext(), { instanceMaxCount: 10000, squareMaxCount: 12000 }); r.resetState();
+    c.setResourceLoader((path, ok, no) => { try { const f = decodeURIComponent(path).split('?')[0].replace(/^.*?((Parts|Texture)\/)/, '$1'), d = get(f); if (!/\.(png|jpg)$/.test(f)) return void Promise.resolve().then(() => ok(d)); const im = new Image(), u = URL.createObjectURL(new Blob([d], { type: 'image/png' })); im.onload = () => { ok(im); URL.revokeObjectURL(u); }; im.onerror = () => no && no('image', path); im.src = u; } catch (e) { no && no(e.message, path); } });
+    for (const k in this.files) this.fx[k] = await new Promise((ok, no) => { const e = c.loadEffect(get(this.files[k] + '.efkefc'), 1, () => ok(e), (m, p) => no(new Error(m + ' ' + p))); }); r.resetState();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)); const m = this.last = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: false, depthTest: false })); m.frustumCulled = false; m.renderOrder = 99999; m.visible = false; m.userData.noOutline = true;
+    m.onAfterRender = (rr, sc, cam) => { if (cam !== game.camera) return; const rt = rr.getRenderTarget(); rr.resetState(); rr.setRenderTarget(rt);   // (this mesh's own colour mask must not hide the effects)
+      c.setProjectionMatrix(cam.projectionMatrix.elements); c.setCameraMatrix(cam.matrixWorldInverse.elements); c.draw(); rr.resetState(); rr.setRenderTarget(rt); }; game.scene.add(m); this.ready = true;
+  },
+  // at: a point, or a function that fills one each frame (the effect follows it)
+  play(k, at, scale = 1, yaw = 0, life = 3, speed = 1, tint = null) { if (!this.ready || !this.fx[k] || (GAME && GAME.quality === 'low') || this.live.length > 14) return; const p = typeof at === 'function' ? at(new THREE.Vector3()) : at, h = this.ctx.play(this.fx[k], p.x, p.y, p.z); if (!h) return; h.setScale(scale, scale, scale); h.setRotation(0, yaw, 0); h.setSpeed && h.setSpeed(speed); if (tint && h.setAllColor) h.setAllColor(...tint); this.live.push({ h, t: 0, life, at: typeof at === 'function' ? at : null }); },
+  update(dt) { if (!this.ready) return; const L = this.live; for (let i = L.length - 1; i >= 0; i--) { const e = L[i]; e.t += dt; if (e.t > e.life) { e.h.stop(); L.splice(i, 1); continue; } if (e.at) { const p = e.at(this._p || (this._p = new THREE.Vector3())); e.h.setLocation(p.x, p.y, p.z); } } this.last.visible = L.length > 0 || (this.idle = (this.idle || 0) + dt) < 0.2; if (L.length) this.idle = 0; if (this.last.visible) this.ctx.update(Math.min(4, dt * 60)); },
+  clear() { if (this.ready) { this.ctx.stopAll(); this.live.length = 0; } },
+};

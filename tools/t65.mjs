@@ -1,0 +1,4 @@
+// phone race (touch, medium) at a distance: node tools/t65.mjs <track> <dist> <out>
+import { openGame } from './serve-test.mjs'; const [,, id, d, out] = process.argv;
+const { browser, page, logs } = await openGame({ query: `?autopilot&test&laps=1&track=${id}`, width: 844, height: 390, mobile: true, dpr: 2 }); await page.waitForSelector('#hud.show', { timeout: 120000 }); await page.waitForTimeout(2500);
+await page.evaluate((d) => { const g = window.__chapri, R = g.race; let n = 0; while (R.player.dist < d && n++ < 20000) R.update(1 / 60); g.camInit = false; }, +d); await page.waitForTimeout(5000); await page.screenshot({ path: out, timeout: 180000 }); console.log(await page.evaluate(() => { const g = window.__chapri; return g.quality + ' phys ' + !!g.race.phys + ' grass ' + g.world.grassN; }), logs.filter(l => !/KHR|stall/.test(l)).slice(0, 3).join('\n')); await browser.close();

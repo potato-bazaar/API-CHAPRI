@@ -29,7 +29,7 @@ class World {
       kerb: new THREE.MeshLambertMaterial({ map: TEX.kerb }),
       pave: new THREE.MeshLambertMaterial({ map: TEX.pave, vertexColors: true }),
       facade: new THREE.MeshLambertMaterial({ map: TEX.facade, vertexColors: true, emissiveMap: TEX.facadeEmit, emissive: 0x000000 }),
-      basti: new THREE.MeshLambertMaterial({ map: TEX.basti, vertexColors: true }),
+      basti: new THREE.MeshLambertMaterial({ map: TEX.basti, vertexColors: true, emissiveMap: TEX.bastiEmit, emissive: 0x000000 }),
       shops: new THREE.MeshLambertMaterial({ map: TEX.shops, emissiveMap: TEX.shops, emissive: 0x000000 }),
       signs: new THREE.MeshLambertMaterial({ map: TEX.signs, emissiveMap: TEX.signs, emissive: 0x222222, side: THREE.DoubleSide }),
       props: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
@@ -82,6 +82,7 @@ class World {
     add(B.shops, this.mats.shops);
     add(B.signs, this.mats.signs);
     add(B.props, this.mats.props, { cast: true, receive: true });
+    if (this.cells) for (const b of this.cells.values()) { const m = add(b, this.mats.props, { receive: true }); if (m) m.castShadow = false; }   // facade fittings in blocks: only the ones in view are drawn
     add(B.tin, this.mats.tin, { receive: true });
     add(B.tarp, this.mats.tarp);
     add(B.glow, this.mats.glowBasic);
@@ -382,9 +383,9 @@ class World {
   }
   cityBuilding(B, c, yaw, F, D, H, side, th, back = false) {
     const color = pick(WALL_COLS[th === 'sea' ? 'city' : th] || WALL_COLS.city);
-    const { f, l } = this.wallBox(B.facade, c, yaw, F, D, H, color, 12, side, RNG() * 4);
+    const { f, l } = this.wallBox(B.facade, c, yaw, F, D, H, color, 12, side, Math.floor(RNG() * 4) / 4);
     const road = l.clone().multiplyScalar(-side); // direction from building toward road
-    if (back) { if (RNG() < 0.5) this.roofStuff(B, c, yaw, F, D, H); return; }
+    if (back) { if (RNG() < 0.5) this.roofStuff(B, c, yaw, F, D, H); this.cityDetail(B, c, yaw, F, D, H, side, th, color, false); return; }
     // ground-floor shops on the road face
     const face = c.clone().addScaledVector(road, D / 2 + 0.04);
     const nShops = Math.max(1, Math.round(F / 7));
@@ -400,7 +401,7 @@ class World {
       }
     }
     // balconies
-    if (th === 'city' && RNG() < 0.5) for (let y = 6; y < H - 2; y += 3) { const p = face.clone().addScaledVector(road, 0.5); B.props.box(p.x, y - 0.1, p.z, F * 0.85 * Math.abs(f.z) + 1.0 * Math.abs(f.x) * 0, 0.12, 1, yaw, '#d8cfc2', undefined); }
+    if (th === 'city') RNG(); this.cityDetail(B, c, yaw, F, D, H, side, th, color, true);   // (the RNG draw keeps older layouts where they were)
     this.roofStuff(B, c, yaw, F, D, H);
   }
   roofStuff(B, c, yaw, F, D, H) {
@@ -420,6 +421,7 @@ class World {
       top = H + H2; this.tinRoof(B, c2, yaw, F2 + 0.4, D2 + 0.4, top, RNG() < 0.25);
       if (RNG() < 0.35) { const p = c2.clone(); B.props.geom(TANK_G, p.x, top + 0.3, p.z, 0, 0.8, 0.9, 0.8, pick(['#1b1b1b', '#1d4fa0'])); }
     } else this.tinRoof(B, c, yaw, F + 0.4, D + 0.4, top, RNG() < 0.25);
+    if (!back) this.bastiDetail(B, c, yaw, F, D, H, side);
     if (!back && RNG() < 0.35) { // shop board / poster on lane face
       const road = l.clone().multiplyScalar(-side); const p = c.clone().addScaledVector(road, D / 2 + 0.05);
       this.signBoard(B, pick(['paan', 'posters', 'graffiti2']), p.x, 1.2, p.z, Math.atan2(road.x, road.z), Math.min(F * 0.8, 3.2));
@@ -903,7 +905,7 @@ void main(){ float w = sin(vW.x*0.08 + time*0.9)*0.5 + sin(vW.z*0.11 - time*1.3 
     this.fog = new THREE.Fog(fogC, M.fogNear * (wet ? 0.55 : 1) * open, M.fogFar * (wet ? 0.72 : 1) * open);
     const n = M.night;
     const lit = Math.max(n, wet ? 0.45 : 0);   // dark monsoon afternoons: windows, shops and signs switch on
-    this.mats.facade.emissive.set('#ffb347').multiplyScalar(lit * 0.9 + 0.05);
+    this.mats.facade.emissive.set('#ffb347').multiplyScalar(lit * 0.9 + 0.05); this.mats.basti.emissive.set('#ffb347').multiplyScalar(lit * 0.9 + 0.05);
     this.mats.shops.emissive.set('#ffffff').multiplyScalar(0.08 + lit * 0.55);
     this.mats.signs.emissive.set('#ffffff').multiplyScalar(0.12 + lit * 0.7);
     this.mats.pool.opacity = lit * 0.7; if (this.glowMat) this.glowMat.opacity = lit < 0.05 ? 0 : 0.25 + lit * 0.75;   // street lamps are off in daylight
@@ -925,7 +927,7 @@ void main(){ float w = sin(vW.x*0.08 + time*0.9)*0.5 + sin(vW.z*0.11 - time*1.3 
     if (this.coinMesh) this.updateCoins(t);
     if (this.updateStage) this.updateStage(dt, t, focus);
     if (this.ugRT) this.updateUnderground(dt, t, camera, focus);
-    if (this.hS) this.hillAir(dt, focus);
+    if (this.hS) this.hillAir(dt, focus); if (this.trees) this.updateTrees(camera); if (this.grass) this.updateGrass(dt, camera, focus);
     if (this.train) { this.trainT += dt; const x = -360 + this.trainT * 30; if (x > 360) { this.trainT = -8 - Math.random() * 10; this.trainDir = -this.trainDir; this.trainHorned = false; }
       this.placeTrain(this.trainDir * Math.max(-400, x)); this.train.visible = this.trainT > 0;
       if (focus && this.trainT > 0 && !this.trainHorned) { const d = this.train.position.distanceTo(focus); if (d < 170) { this.trainHorned = true; AUDIO.trainHorn(clamp(1 - d / 220, 0.2, 1)); } } }

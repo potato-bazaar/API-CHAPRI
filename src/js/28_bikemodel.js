@@ -28,7 +28,7 @@ async function loadModels(renderer) {
 async function loadBikeModel(renderer) {
   try {
     const { GLTFLoader, RoomEnvironment } = ADDONS;
-    const gltf = await new GLTFLoader().parseAsync(await decodeEmbedded('bikeglb'), '');
+    const gltf = await new GLTFLoader().setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder).parseAsync(await decodeEmbedded('bikeglb'), '');
     const sc = gltf.scene; sc.updateMatrixWorld(true);
     const inv = new THREE.Matrix4();
     // each part: list of { g, mat, M } with M relative to the part's pivot (axle for wheels, bike origin otherwise)
